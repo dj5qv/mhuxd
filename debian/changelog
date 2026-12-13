@@ -1,3 +1,8 @@
+mhuxd (0.90.1) unstable; urgency=low
+  * Fixed race condition in WebUI with overlapping reload and websocket
+    updates.
+ -- Matthias Moeller (DJ5QV) <dj5qv@maxec.de>  Sun, 13 Dec 2026 14:26:00 +0100
+
 mhuxd (0.90) unstable; urgency=low
   * Configuration now JSON based, with auto-migration HDF->JSON.
   * New JS/Svelte web UI talking to mhuxd via REST API and WebSocket.

@@ -1,3 +1,7 @@
+0.90.1
+  * web UI: an application connecting to a port while the page was
+    reloading (e.g. rigctld auto-started at keyer power-on) was shown
+    only briefly
 0.90
   * configuration now JSON based, the old HDF config is migrated
     automatically (mhuxd-state.hdf -> mhuxd-state.json)

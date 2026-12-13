@@ -51,8 +51,8 @@ NOTE: `pkg-config` must already be installed when running `./autogen.sh`, otherw
 Or download a release archive from the home page, extract it and change into its directory, e.g.
 
 ----
-tar -xzvf mhuxd-0.90.tar.gz
-cd mhuxd-0.90
+tar -xzvf mhuxd-0.90.1.tar.gz
+cd mhuxd-0.90.1
 ----
 
 Then configure, build and install mhuxd:

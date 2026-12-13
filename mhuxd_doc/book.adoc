@@ -20,7 +20,7 @@
 
 [.text-center]
 ©DJ5QV +
-Doc version 0.90
+Doc version 0.90.1
 
 
 include::about.adoc[]
