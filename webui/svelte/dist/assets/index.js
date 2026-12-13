@@ -35845,16 +35845,28 @@ function instance($$self, $$props, $$invalidate) {
     const beta = d.verFwBeta ? "b" : "";
     return `${major}.${minor}${beta}`;
   };
+  let reloadSeq = 0;
+  let pendingPatches = null;
+  const applyPatch = (patch) => {
+    patch();
+    if (pendingPatches) pendingPatches.push(patch);
+  };
   const reloadData = async () => {
+    const seq = ++reloadSeq;
+    if (!pendingPatches) pendingPatches = [];
     try {
       const data = await loadAllData();
+      if (seq !== reloadSeq) return;
       $$invalidate(10, runtime = data.runtime);
       $$invalidate(11, daemonCfg = data.daemonCfg);
       $$invalidate(0, devices = data.devices);
       $$invalidate(1, configDevices = data.configDevices);
       $$invalidate(12, connectors = data.connectors);
       $$invalidate(2, metadata = data.metadata);
+      for (const patch of pendingPatches) patch();
+      pendingPatches = null;
     } catch (err) {
+      if (seq === reloadSeq) pendingPatches = null;
       console.error("Failed to reload data:", err);
       throw err;
     }
@@ -35871,21 +35883,31 @@ function instance($$self, $$props, $$invalidate) {
       });
       return;
     }
-    $$invalidate(0, devices = devices.map((d) => d.serial === data.serial ? { ...d, status: data.status } : d));
+    applyPatch(() => {
+      $$invalidate(0, devices = devices.map((d) => d.serial === data.serial ? { ...d, status: data.status } : d));
+    });
   });
   const unsubRemoved = onWsEvent("device_removed", (data) => {
-    $$invalidate(0, devices = devices.filter((d) => d.serial !== data.serial));
-    $$invalidate(1, configDevices = configDevices.filter((d) => d.serial !== data.serial));
-    $$invalidate(12, connectors = connectors.filter((c) => c.serial !== data.serial));
+    applyPatch(() => {
+      $$invalidate(0, devices = devices.filter((d) => d.serial !== data.serial));
+      $$invalidate(1, configDevices = configDevices.filter((d) => d.serial !== data.serial));
+      $$invalidate(12, connectors = connectors.filter((c) => c.serial !== data.serial));
+    });
   });
   const unsubRenamed = onWsEvent("device_renamed", (data) => {
-    $$invalidate(0, devices = devices.map((d) => d.serial === data.serial ? { ...d, name: data.name } : d));
+    applyPatch(() => {
+      $$invalidate(0, devices = devices.map((d) => d.serial === data.serial ? { ...d, name: data.name } : d));
+    });
   });
   const unsubConStatus = onWsEvent("connector_status", (data) => {
-    $$invalidate(12, connectors = connectors.map((c) => c.id === data.id ? { ...c, status: data.status } : c));
+    applyPatch(() => {
+      $$invalidate(12, connectors = connectors.map((c) => c.id === data.id ? { ...c, status: data.status } : c));
+    });
   });
   const unsubConClient = onWsEvent("connector_client", (data) => {
-    $$invalidate(12, connectors = connectors.map((c) => c.id === data.id ? { ...c, client: data.client } : c));
+    applyPatch(() => {
+      $$invalidate(12, connectors = connectors.map((c) => c.id === data.id ? { ...c, client: data.client } : c));
+    });
   });
   const unsubUsb = onWsEvent("usb_connection", (data) => {
     console.log("USB Event:", data);

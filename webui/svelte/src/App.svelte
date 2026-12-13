@@ -108,16 +108,36 @@
     return `${major}.${minor}${beta}`;
   };
 
+  // A reload fetches several endpoints. A WebSocket event can arrive while it
+  // runs, and the reply may have been made before that change happened: a
+  // keyer coming online triggers a reload and also starts rigctld, whose
+  // connector_client event would then be overwritten by the older port list.
+  // So changes from events during a reload are kept and applied again on top
+  // of the reloaded data. Only the most recent reload's result is used.
+  let reloadSeq = 0;
+  let pendingPatches = null;     // array while a reload is running
+
+  const applyPatch = (patch) => {
+    patch();
+    if (pendingPatches) pendingPatches.push(patch);
+  };
+
   const reloadData = async () => {
+    const seq = ++reloadSeq;
+    if (!pendingPatches) pendingPatches = [];
     try {
       const data = await loadAllData();
+      if (seq !== reloadSeq) return;   // a newer reload is running
       runtime = data.runtime;
       daemonCfg = data.daemonCfg;
       devices = data.devices;
       configDevices = data.configDevices;
       connectors = data.connectors;
       metadata = data.metadata;
+      for (const patch of pendingPatches) patch();
+      pendingPatches = null;
     } catch (err) {
+      if (seq === reloadSeq) pendingPatches = null;
       console.error('Failed to reload data:', err);
       throw err;
     }
@@ -141,33 +161,43 @@
       return;
     }
 
-    devices = devices.map(d =>
-      d.serial === data.serial ? { ...d, status: data.status } : d
-    );
+    applyPatch(() => {
+      devices = devices.map(d =>
+        d.serial === data.serial ? { ...d, status: data.status } : d
+      );
+    });
   });
   // A keyer got removed, possibly by another client.
   const unsubRemoved = onWsEvent('device_removed', (data) => {
-    devices = devices.filter((d) => d.serial !== data.serial);
-    configDevices = configDevices.filter((d) => d.serial !== data.serial);
-    connectors = connectors.filter((c) => c.serial !== data.serial);
+    applyPatch(() => {
+      devices = devices.filter((d) => d.serial !== data.serial);
+      configDevices = configDevices.filter((d) => d.serial !== data.serial);
+      connectors = connectors.filter((c) => c.serial !== data.serial);
+    });
   });
   // A keyer got a new name, possibly from another client.
   const unsubRenamed = onWsEvent('device_renamed', (data) => {
-    devices = devices.map((d) =>
-      d.serial === data.serial ? { ...d, name: data.name } : d
-    );
+    applyPatch(() => {
+      devices = devices.map((d) =>
+        d.serial === data.serial ? { ...d, name: data.name } : d
+      );
+    });
   });
   // A port stopped working. It keeps its settings, only the status changes.
   const unsubConStatus = onWsEvent('connector_status', (data) => {
-    connectors = connectors.map((c) =>
-      c.id === data.id ? { ...c, status: data.status } : c
-    );
+    applyPatch(() => {
+      connectors = connectors.map((c) =>
+        c.id === data.id ? { ...c, status: data.status } : c
+      );
+    });
   });
   // An application opened a port (client) or left it (client null).
   const unsubConClient = onWsEvent('connector_client', (data) => {
-    connectors = connectors.map((c) =>
-      c.id === data.id ? { ...c, client: data.client } : c
-    );
+    applyPatch(() => {
+      connectors = connectors.map((c) =>
+        c.id === data.id ? { ...c, client: data.client } : c
+      );
+    });
   });
   const unsubUsb = onWsEvent('usb_connection', (data) => {
     console.log('USB Event:', data);
