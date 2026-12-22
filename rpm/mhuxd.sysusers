@@ -1,0 +1,3 @@
+u mhuxd - "mhuxd daemon"
+# dialout group to access the USB serial device
+m mhuxd dialout

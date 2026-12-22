@@ -17,7 +17,7 @@ To make these ports accessible from your account you just need to make yourself 
 
 You may need to re-login for the change to take effect.
 
-=== When installed from Ubuntu/Debian package
+=== When installed from a package
 
 The package creates the user and group “mhuxd” and installs the udev rule that sets the group of the ports.
 

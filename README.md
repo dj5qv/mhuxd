@@ -75,13 +75,25 @@ Similar to the microHam device router, mhuxd can create virtual serial ports. Th
 
 ### Binary packages
 
-Binary packages are available for Debian (and derived distributions, Ubuntu, Mint). Refer to [mhuxd.dj5qv.de](https://mhuxd.dj5qv.de/) for details.
+Binary packages are available for Debian (and derived distributions, Ubuntu, Mint), Fedora and AlmaLinux. Refer to [mhuxd.dj5qv.de](https://mhuxd.dj5qv.de/) for details.
 
 Packages for Debian 12/13 and the Ubuntu LTS releases 22.04/24.04/26.04 (amd64 and arm64, e.g.
 Raspberry Pi OS 64-bit) are attached to each release on the
 [GitHub releases page](https://github.com/dj5qv/mhuxd/releases).
 Pick the one matching your distribution and install it with `sudo apt install ./mhuxd_<version>_<distribution>_<arch>.deb`.
 For an interim Ubuntu release (e.g. 26.10) take the package of the LTS release before it.
+
+RPM packages for Fedora 44/45 (`fc44`, `fc45`) and AlmaLinux 10 (`el10`, should also work on Rocky Linux and
+RHEL 10), x86_64 and aarch64, are there as well:
+
+```bash
+sudo dnf install ./mhuxd-<version>-1.<distribution>.<arch>.rpm
+# As usual on these distributions, services are not started automatically:
+sudo systemctl enable --now mhuxd
+```
+
+The package also installs `kernel-modules-extra`, which contains the `cuse` kernel module needed for the
+virtual serial ports. If that brings in a newer kernel, reboot before starting mhuxd.
 
 Installing from these packages is the easiest way, like almost plug & play. Everything is handled automatically: systemd integration, permissions, account creation, etc.
 
@@ -97,6 +109,9 @@ Install required packages:
 ## Install required packages
 # for Debian and Ubuntu:
 sudo apt install acl git pkgconf automake autoconf make gcc libev-dev libfuse-dev libudev-dev libjansson-dev
+
+# for Fedora:
+sudo dnf install acl git pkgconf automake autoconf make gcc libev-devel fuse-devel systemd-devel jansson-devel kernel-modules-extra
 
 # for Arch Linux
 pacman -S --needed pkgconf git automake autoconf make gcc libev fuse systemd-libs jansson
@@ -142,10 +157,12 @@ sudo udevadm control --reload-rules
 ```
 
 To build Debian packages, run `./make_deb.sh` in the source tree, no configure needed (needs `dpkg-dev` and `debhelper`).
+To build an RPM package, run `./make_rpm.sh` (needs `rpm-build` and `sudo dnf builddep rpm/mhuxd.spec`).
 
 ## Run it
-### When installed from package (.deb)
-When installed from binary package, mhuxd **should already be running**. 
+### When installed from package
+When installed from a Debian package, mhuxd **should already be running**. With an RPM package, start it with
+`sudo systemctl enable --now mhuxd`.
 Access the Web UI via browser at: http://localhost:5052/  
 Check the log file in /var/log/mhuxd/mhuxd.log for any errors.
 

@@ -2,12 +2,21 @@
 == Installation
 
 === Installation from package
-Binary packages for Debian and Debian based distributions (e.g. Ubuntu, Mint) are
-available. The home page http://mhuxd.dj5qv.de provides up-to-date installation steps.
+Binary packages for Debian and Debian based distributions (e.g. Ubuntu, Mint), Fedora and
+AlmaLinux are available. The home page http://mhuxd.dj5qv.de provides up-to-date installation steps.
 
 Installing from a package is the easiest way. Everything is handled automatically: systemd
 integration, the “mhuxd” account, permissions of the virtual serial ports etc. After the
-installation mhuxd is already running. To use the virtual serial ports from your own account,
+installation of a Debian package mhuxd is already running. On Fedora and AlmaLinux services
+are not started automatically, do this once:
+
+`sudo systemctl enable --now mhuxd`
+
+There the package also installs `kernel-modules-extra`, which contains the `cuse` kernel module
+needed for the virtual serial ports. If that brings in a newer kernel, reboot before starting
+mhuxd.
+
+To use the virtual serial ports from your own account,
 see <<port_permissions>>.
 
 === Compiling from Source
@@ -27,6 +36,10 @@ If you build from the GitHub repository, you also need `git`, `autoconf` and `au
 On Debian/Ubuntu:
 
 `sudo apt install acl git pkgconf automake autoconf make gcc libev-dev libfuse-dev libudev-dev libjansson-dev`
+
+On Fedora (`kernel-modules-extra` contains the `cuse` kernel module):
+
+`sudo dnf install acl git pkgconf automake autoconf make gcc libev-devel fuse-devel systemd-devel jansson-devel kernel-modules-extra`
 
 On Arch Linux:
 
@@ -68,7 +81,8 @@ With `--prefix=/usr/local/mhuxd` everything is installed into a single folder. W
 mhuxd is installed into /usr/local.
 
 To build Debian packages instead, run `./make_deb.sh` in the source directory. No configure
-is needed, but the packages `dpkg-dev` and `debhelper`.
+is needed, but the packages `dpkg-dev` and `debhelper`. For an RPM package run `./make_rpm.sh`,
+which needs `rpm-build` and the packages installed by `sudo dnf builddep rpm/mhuxd.spec`.
 
 ==== Account and Permissions
 

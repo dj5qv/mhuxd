@@ -1,12 +1,13 @@
 name: build
 
-# Every push and pull request: build, run the tests, build Debian packages
-# for each distribution and architecture below.
+# Every push and pull request: build, run the tests, build Debian and RPM
+# packages for each distribution and architecture below.
 # Pushing a tag v<version> (e.g. v0.90) additionally creates a draft GitHub
 # release with the packages, the source tarball and the CHANGES entry for that
 # version as release notes. Review and publish the draft on GitHub.
-# make_deb.sh builds the plain release version only when the tag matches the
-# version in configure.ac and debian/changelog, snapshot versions otherwise.
+# make_deb.sh and make_rpm.sh build the plain release version only when the tag
+# matches the version in configure.ac (and debian/changelog), snapshot versions
+# otherwise.
 
 on:
   push:
@@ -86,9 +87,46 @@ jobs:
         name: mhuxd-deb-${{ matrix.dist.tag }}-${{ matrix.arch.name }}
         path: output/*.deb
 
+  rpm:
+    strategy:
+      fail-fast: false
+      matrix:
+        dist:
+          - { image: "fedora:45",    tag: "fedora45" }
+          - { image: "fedora:44",    tag: "fedora44" }
+          - { image: "almalinux:10", tag: "el10" }
+        arch:
+          - { name: "amd64", runner: "ubuntu-24.04" }
+          - { name: "arm64", runner: "ubuntu-24.04-arm" }
+    runs-on: ${{ matrix.arch.runner }}
+    container: ${{ matrix.dist.image }}
+    steps:
+    # git first, so checkout gets a real repository (make_rpm.sh reads the
+    # commit, tag and dirty state from it).
+    - name: Install git
+      run: dnf -y install git rpm-build 'dnf-command(builddep)' 'dnf-command(config-manager)'
+    - uses: actions/checkout@v7
+    - name: Install build deps
+      run: |
+        git config --global --add safe.directory "$GITHUB_WORKSPACE"
+        # The -devel packages are in CRB on RHEL compatible distributions.
+        case "${{ matrix.dist.tag }}" in el*) dnf config-manager --set-enabled crb ;; esac
+        dnf -y builddep rpm/mhuxd.spec
+    - name: Build RPM package
+      run: |
+        ./make_rpm.sh
+        mkdir -p output
+        mv ../mhuxd-*.rpm output/
+        ls -l output
+    - name: Upload package
+      uses: actions/upload-artifact@v7
+      with:
+        name: mhuxd-rpm-${{ matrix.dist.tag }}-${{ matrix.arch.name }}
+        path: output/*.rpm
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [ check, deb ]
+    needs: [ check, deb, rpm ]
     runs-on: ubuntu-latest
     permissions:
       contents: write
