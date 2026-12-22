@@ -275,11 +275,13 @@ directly, e.g. WSJTX configured like in the "WSJTX direct" example above.
 - Supported: Icom (CI-V; the Ten-Tec OMNI VI speaks it too), Kenwood, Elecraft K2/K3, the
   newer Yaesu radios with ASCII CAT (FT-450, FT-950, FT-991, FT-2000, FTdx1200/3000/5000/9000),
   the older Yaesu radios with binary CAT (FT-757GXII, FT-817/818, FT-840, FT-847, FT-857,
-  FT-890, FT-897, FT-900, FT-920, FT-990, FT-1000/1000D, FT-1000MP/MARK-V/Field), Flex, ANAN
-  (PowerSDR/Thetis) and other SDRs emulating a TS-2000. Only Icom is tested on a real radio so
+  FT-890, FT-897, FT-900, FT-920, FT-990, FT-1000/1000D, FT-1000MP/MARK-V/Field), the Ten-Tec
+  OMNI VII, Flex, ANAN (PowerSDR/Thetis) and other SDRs emulating a TS-2000. Only Icom is tested on a real radio so
   far, the others against Hamlib's backends and simulators: reports welcome, a CAT monitor
-  trace (see below) helps most. Not supported: Yaesu FT-767GX, Ten-Tec ORION/OMNI VII, JRC,
-  Hilberling: use rigctld for these.
+  trace (see below) helps most. Not supported: Yaesu FT-767GX, the other Ten-Tecs (ORION,
+  JUPITER, ARGONAUT V), JRC, Hilberling: use rigctld for these.
+- Ten-Tec OMNI VII: needs "Protocol: auto". The radio has no data mode, so USB and LSB count as
+  voice, also with FT8 and the like; FSK counts as FSK.
 - Older Yaesu radios: their answers carry no start or end marker, mhuxd frames them by the
   model's answer lengths, so the radio type in the keyer's "Radio" section must match the
   radio exactly. A memory dump (several seconds) keeps the CAT line for the application that

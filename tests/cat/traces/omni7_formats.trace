@@ -1,0 +1,50 @@
+# Menu "SERIAL IF" = "SteppIR/CT" and CT's mode query: the ORION's formats.
+@omni7
+0.000 H1 "?A\r"
+0.010 R  "@AF14074000\r"
+= rx=14074000 client=H1 pending=none
+0.100 H1 "?A\r"
+0.110 R  "@Af00120000\r"
+= rx=120000
+0.200 H1 "?RMM\r"
+0.210 R  "@RMM0\r"
+= mode=USB client=H1 pending=none
+0.300 H1 "?R\r"
+0.310 R  "@RMM3\r"
+= mode=CWR client=H1
+0.400 H1 "?R\r"
+0.410 R  "@RMM6\r"
+= mode=RTTY keyer=FSK
+
+# REMOTE mode: frequencies as text, extended commands
+1.000 H1 "*A12,345\r"
+= rx=12345
+1.200 H1 "*A12.345\r"
+= rx=12345000
+1.400 H1 "*B.9300\r"
+= unsel=930000
+1.600 H1 "*B930000\r"
+= unsel=930000
+1.800 H1 "?C2B\r"
+1.810 R  "C2B" 01 0d
+= split=1 client=H1 pending=none
+2.000 H1 "?C1T\r"
+2.010 R  "C1T" 02 01 0d
+2.100 H1 "?C1X\r"
+2.110 R  "C1X" 3f 0d 03 0d
+2.200 H1 "?C1D\r"
+2.210 R  "C1D" 0d 0d
+2.300 H1 "*C2A\r"
+2.500 H1 "*C2K" 10 "M\r"
+2.700 H1 "*L" 01 0c cc 0d "*K" 05 02 00 0d "*P" 03 0d 0d "*T" 04 02 0d
+2.900 H1 "?T\r"
+2.910 R  "T00194566CB14" 00 c0 a8 01 0d 00 0d
+= client=H1 pending=none dropped=0 bad=0 unmatched=0
+
+# All settings at once: a series of frames, all for the client that asked
+4.000 H1 "?*\r"
+4.010 R  "A" 00 d6 c0 90 0d "B" 00 5b 2b d8 0d "G2\r" "H" 08 0d
+4.060 R  "M33\r" "N" 00 0d "W" 0d 0d
+= rx=14074000 unsel=5975000 mode=CW split=0 client=H1 busy=H1 unmatched=0
+4.300 H1 ""
+= busy=none

@@ -56,13 +56,14 @@ Supported radios:
 * Elecraft K2/K3
 * the newer Yaesu radios with ASCII CAT (FT-450, FT-950, FT-991, FT-2000, FTdx101, FTdx1200/3000/5000/9000)
 * the older Yaesu radios with binary CAT (FT-757GXII, FT-817/818, FT-840, FT-847, FT-857, FT-890, FT-897, FT-900, FT-920, FT-990, FT-1000/1000D, FT-1000MP/MARK-V/Field)
+* Ten-Tec OMNI VII (it has no data mode: USB and LSB count as voice, also with FT8 and the like)
 * Flex, ANAN (PowerSDR/Thetis) and other SDRs emulating a TS-2000
 
-Only Icom is tested on a real radio so far, the others against Hamlib's backends and simulators: reports are welcome, a CAT monitor trace (see below) helps most. Not supported are the Yaesu FT-767GX, Ten-Tec ORION/OMNI VII, JRC and Hilberling: use rigctld for these.
+Only Icom is tested on a real radio so far, the others against Hamlib's backends and simulators: reports are welcome, a CAT monitor trace (see below) helps most. Not supported are the Yaesu FT-767GX, the other Ten-Tecs (ORION, JUPITER, ARGONAUT V), JRC and Hilberling: use rigctld for these.
 
 Select the rig type (and Icom address) in the keyer's *Radio* section as usual. The settings for each radio:
 
-* *Protocol* – *auto* takes the protocol from the rig type of the CAT channel. Otherwise choose Icom CI-V, Kenwood, Elecraft, Yaesu (FT-450, FT-950, FT-991, FTdx...) or Flex / PowerSDR / Thetis (ANAN). The older Yaesu radios with binary CAT need *auto*.
+* *Protocol* – *auto* takes the protocol from the rig type of the CAT channel. Otherwise choose Icom CI-V, Kenwood, Elecraft, Yaesu (FT-450, FT-950, FT-991, FTdx...) or Flex / PowerSDR / Thetis (ANAN). The older Yaesu radios with binary CAT and the Ten-Tec OMNI VII need *auto*.
 * *CI-V address (hex, Icom)* – overrides the address of the CAT channel. Leave it empty to use the channel's address.
 * *Query the radio* (on by default) – see below.
 * *Resend after collisions* (Icom, on by default) – see below.

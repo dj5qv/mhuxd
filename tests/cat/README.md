@@ -1,11 +1,11 @@
 # Native CAT decoder tests
 
 Replays CAT traces through the native CAT decoders (`src/cat_civ.c`,
-`src/cat_ascii.c`, `src/cat_ybin.c`, `src/cat_state.c`) and checks assertions. The decoders are pure code (no
+`src/cat_ascii.c`, `src/cat_ybin.c`, `src/cat_tentec.c`, `src/cat_state.c`) and checks assertions. The decoders are pure code (no
 libev, no I/O), so no keyer, radio or mhuxd build is needed.
 
 ```
-make -C tests/cat check            # all traces in traces/, native_test, router_test, ybin_test
+make -C tests/cat check            # all traces in traces/, native_test, router_test, ybin_test, omni7_test
 tests/cat/cat_replay -v some.trace # every frame with classification and state
 ```
 
@@ -39,6 +39,9 @@ FT-757GXII: own queries with its 75 byte status data. FT-847: CAT ON before the
 own queries, again after the radio was switched off and on and after a client's
 CAT OFF. The tests need libev, are built with short intervals
 (`NATIVE_TEST_DEFS` in the Makefile) and run for about 20, 25 and 40 s.
+
+`omni7_test`: the Ten-Tec OMNI-VII, emulated in the test, with two clients comparing every answer
+byte by byte, and Hamlib's backend (`rigctl -m 16011`) next to a polling client.
 
 `ybin_radio.c` is written apart from the decoder, from what Hamlib's backends
 send and expect. `ybin_sim` puts it on a pseudo terminal, or a serial port
@@ -89,7 +92,7 @@ commands) begin with the time: `# 14:23:02.237 H2: collision, command sent again
   ASCII protocols later.
 - **Protocol lines**: `@civ` (Icom), `@kenwood`, `@elecraft`, `@yaesu`, `@flex`
   (the Kenwood-style ASCII dialects, `src/cat_ascii.h`), `@ybin` (older Yaesu
-  radios, binary, `src/cat_ybin.h`).
+  radios, binary, `src/cat_ybin.h`), `@omni7` (Ten-Tec OMNI-VII, `src/cat_tentec.h`).
 - **Options** for `@civ`: `addr=<hex>` radio address (`0` = learn from the
   traffic), `freq_len=<n>` BCD frequency bytes (default 5, 4 on IC-731/IC-735).
   For `@kenwood`: `nodata`, the radio has no data mode (TS-2000 and older).
@@ -138,6 +141,7 @@ replays the same way.
 - `ybin_*.trace`: hand-written cases for the older Yaesu radios, per model
   family (answer lengths, status data records, sets, framing by gaps, memory
   dumps in pieces, pacing).
+- `omni7_*.trace`: hand-written cases for the Ten-Tec OMNI-VII, from its programmer's guide.
 - `hamlib_sim_*.trace`: Hamlib 4.6 talking to Hamlib's rig simulators
   (`simulators/` in the Hamlib source: simts590, simelecraft, simft991,
   simpowersdr), so the command sequences of the most common client library are

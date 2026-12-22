@@ -21,6 +21,8 @@ Phase 4, first part implemented (2026-10-10): the older Yaesu radios with binary
 traces, an emulated radio (`tests/cat/ybin_radio.c`) checked against Hamlib's backends, end
 to end through the router (`tests/cat/ybin_test.c`), and Hamlib's FT-1000MP backend through
 the router.
+Ten-Tec OMNI VII added (2026-12-22, `src/cat_tentec.c`, see "Phase 4"), tested the same way, no
+real radio yet.
 Related: `docs/task_rigctld_support.md` (the current rig mode sync via rigctld).
 
 ## Reason
@@ -651,7 +653,7 @@ as phase 2, not with a broker owning the connector sockets:
 ### Phase 4: extensions
 
 - Legacy Yaesu binary: done, see below.
-- Ten-Tec ASCII, ORION first (low priority).
+- Ten-Tec: OMNI VII done, see below. ORION, JUPITER, ARGONAUT V open (low priority).
 - Optional: own queries from user-supplied OmniRig ini files for radios without a built-in
   codec.
 - SDR tracking port: read-only TS-2000 emulation built on the decoded state.
@@ -708,6 +710,26 @@ Older Yaesu radios, binary protocol (implemented 2026-10-10):
     acknowledge doesn't come, so some radios or firmware may not send it; the decoder copes
     (rule 3), but the answer after an unacknowledged set may be framed wrong once. Hamlib's
     FT-1000MP backend reads CW and CW-R the other way round than the manual and OmniRig.
+
+Ten-Tec OMNI VII (implemented 2026-12-22):
+
+1. Sources: Programmer's Reference Guide 1.009, compared with Hamlib's `omnivii.c` and OmniRig's
+   ini file. All three agree on `?A`, `?B`, `?M` (VFO A's mode first); split `?N` is in the
+   guide and OmniRig.
+2. Framing by documented length per command and answer, as binary values may be `0D` (a
+   frequency's low byte: every 256 Hz); text answers end at the first CR. `?S` is 4 digits, or 2
+   bytes while transmitting (bit 7 set). A lost byte shows as a missing CR at the expected
+   place, or as a gap of 100 ms.
+3. The radio's menu "SERIAL IF" = "SteppIR/CT" changes the answer to `?A` to `@AF14074000`; it is
+   understood too, as is `?RMM` with the ORION's mode codes. REMOTE mode's text frequencies
+   (`*A12.345`) and `C1x`/`C2x` commands are framed as documented.
+4. Sets have no answer, but an error (`Z<c>`) is possible: they keep the line for 100 ms.
+5. Own queries: `?A` and `?M`. Split and VFO B only from the applications' traffic.
+6. No data mode, so FT8 in USB is VOICE for the keyer.
+7. Auto only (rig types `63`, `66`, `6F`).
+8. Tests: `omni7_*.trace`, `omni7_test.c` end to end with Hamlib's backend. Open: a real radio, in
+   particular what follows the `Z` in an error, and whether `?B` is answered with `A` (the
+   guide's quick list) or `B` (its text); both are accepted.
 
 ## Open decisions
 

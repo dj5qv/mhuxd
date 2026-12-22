@@ -17,6 +17,7 @@
 #include "cat_ascii.h"
 #include "cat_civ.h"
 #include "cat_state.h"
+#include "cat_tentec.h"
 #include "cat_trace.h"
 #include "cat_ybin.h"
 #include "app_ctx.h"
@@ -99,11 +100,14 @@
 // Rig types (keyer protocol keys, src/radiotypes.c) that need special handling.
 #define RIG_TYPE_IC735   0x08	// 4-byte frequencies
 #define RIG_TYPE_OMNI_VI 0x38	// Ten-Tec, speaks CI-V
+#define RIG_TYPE_OMNI_VII 0x63	// Ten-Tec, also with forced 56000 / 57600 bps
+#define RIG_TYPE_OMNI_VII_56000 0x66
+#define RIG_TYPE_OMNI_VII_57600 0x6F
 #define RIG_TYPE_TS950   0x19	// data mode via DT, not DA
 
 // Rig types with a Kenwood-style ASCII protocol. Icom radios are recognized by their CI-V
-// address, the older Yaesu radios are in ybin_rigs. Ten-Tec, JRC, Hilberling, Perseus, FT-767:
-// no decoder yet.
+// address, the older Yaesu radios are in ybin_rigs. Ten-Tec ORION, JUPITER, ARGONAUT V, JRC,
+// Hilberling, Perseus, FT-767: no decoder yet.
 static const struct {
 	uint8_t key;
 	uint8_t protocol;
@@ -183,14 +187,16 @@ static const char *protocol_names[] = {
 	[CAT_NATIVE_PROTO_YAESU] = "yaesu",
 	[CAT_NATIVE_PROTO_FLEX] = "flex",
 	[CAT_NATIVE_PROTO_YBIN] = "yaesu_bin",
+	[CAT_NATIVE_PROTO_OMNI7] = "omni7",
 	[CAT_NATIVE_PROTO_NONE] = "none",
 };
 
 // Own queries, per value.
 enum {
 	Q_FREQ,		// CI-V 03; IF on Kenwood, Elecraft, Yaesu (with the mode); FA on Flex;
+			// ?A on the OMNI-VII;
 			// the status data with the mode on older Yaesu radios
-	Q_MODE,		// CI-V 26 00 (with the data flag) or 04; MD on Flex
+	Q_MODE,		// CI-V 26 00 (with the data flag) or 04; MD on Flex; ?M on the OMNI-VII
 	Q_DATA,		// CI-V 1A 06 when the radio has no 26; DA/DT on Kenwood, DT on Elecraft
 	Q_NUM
 };
@@ -220,6 +226,7 @@ struct cat_native {
 	struct cat_civ *civ;		// one of these, or none
 	struct cat_ascii *ascii;
 	struct cat_ybin *ybin;
+	struct cat_tentec *tentec;
 	int decoder_protocol;		// CAT_NATIVE_PROTO_* of the decoder
 	int no_data;			// Kenwood without data mode
 	struct cat_state st;
@@ -303,6 +310,8 @@ static int protocol_of_rig(int rigtype, int *no_data, int *ybin_model) {
 	*ybin_model = -1;
 	if(rtyp_get_icom_address(rigtype) != 0 || rigtype == RIG_TYPE_OMNI_VI)
 		return CAT_NATIVE_PROTO_CIV;
+	if(rigtype == RIG_TYPE_OMNI_VII || rigtype == RIG_TYPE_OMNI_VII_56000 || rigtype == RIG_TYPE_OMNI_VII_57600)
+		return CAT_NATIVE_PROTO_OMNI7;
 	for(size_t i = 0; i < sizeof(ybin_rigs) / sizeof(ybin_rigs[0]); i++) {
 		if(ybin_rigs[i].key == rigtype) {
 			*ybin_model = ybin_rigs[i].model;
@@ -319,16 +328,18 @@ static int protocol_of_rig(int rigtype, int *no_data, int *ybin_model) {
 }
 
 static int catn_has_decoder(const struct cat_native *cn) {
-	return cn->civ || cn->ascii || cn->ybin;
+	return cn->civ || cn->ascii || cn->ybin || cn->tentec;
 }
 
 static void catn_destroy_decoder(struct cat_native *cn) {
 	cat_civ_destroy(cn->civ);
 	cat_ascii_destroy(cn->ascii);
 	cat_ybin_destroy(cn->ybin);
+	cat_tentec_destroy(cn->tentec);
 	cn->civ = NULL;
 	cn->ascii = NULL;
 	cn->ybin = NULL;
+	cn->tentec = NULL;
 }
 
 static const struct cat_stats *catn_stats(const struct cat_native *cn) {
@@ -338,6 +349,8 @@ static const struct cat_stats *catn_stats(const struct cat_native *cn) {
 		return cat_ascii_get_stats(cn->ascii);
 	if(cn->ybin)
 		return cat_ybin_get_stats(cn->ybin);
+	if(cn->tentec)
+		return cat_tentec_get_stats(cn->tentec);
 	return NULL;
 }
 
@@ -349,6 +362,8 @@ static unsigned catn_pending(const struct cat_native *cn) {
 		return cat_ascii_pending(cn->ascii, t_ms);
 	if(cn->ybin)
 		return cat_ybin_pending(cn->ybin, t_ms);
+	if(cn->tentec)
+		return cat_tentec_pending(cn->tentec, t_ms);
 	return 0;
 }
 
@@ -362,6 +377,8 @@ static int catn_client_busy(const struct cat_native *cn, int client) {
 		return cat_ascii_client_busy(cn->ascii, client, t_ms);
 	if(cn->ybin)
 		return cat_ybin_client_busy(cn->ybin, client, t_ms);
+	if(cn->tentec)
+		return cat_tentec_client_busy(cn->tentec, client, t_ms);
 	return 0;
 }
 
@@ -381,6 +398,8 @@ static void catn_client_discard(struct cat_native *cn, int client) {
 		cat_ascii_client_discard(cn->ascii, client);
 	else if(cn->ybin)
 		cat_ybin_client_discard(cn->ybin, client);
+	else if(cn->tentec)
+		cat_tentec_client_discard(cn->tentec, client);
 }
 
 static void catn_decoder_feed(struct cat_native *cn, enum cat_dir dir, int client, const uint8_t *data, size_t len,
@@ -391,6 +410,8 @@ static void catn_decoder_feed(struct cat_native *cn, enum cat_dir dir, int clien
 		cat_ascii_feed(cn->ascii, dir, client, data, len, t_ms);
 	else if(cn->ybin)
 		cat_ybin_feed(cn->ybin, dir, client, data, len, t_ms);
+	else if(cn->tentec)
+		cat_tentec_feed(cn->tentec, dir, client, data, len, t_ms);
 }
 
 /*
@@ -787,6 +808,9 @@ static void catn_setup_decoder(struct cat_native *cn, int rigtype, int addr) {
 		struct cat_ybin_cfg yc = { .model = ybin_model };
 		cn->ybin = cat_ybin_create(&yc, &cn->st);
 		cat_trace_ybin_config(line, sizeof(line), &yc);
+	} else if(protocol == CAT_NATIVE_PROTO_OMNI7) {
+		cn->tentec = cat_tentec_create(&cn->st);
+		snprintf(line, sizeof(line), "@omni7");
 	} else if(protocol != CAT_NATIVE_PROTO_NONE) {
 		struct cat_ascii_cfg ac = {
 			.dialect = protocol == CAT_NATIVE_PROTO_ELECRAFT ? CAT_ASCII_ELECRAFT :
@@ -813,8 +837,10 @@ static void catn_setup_decoder(struct cat_native *cn, int rigtype, int addr) {
 		cat_civ_set_frame_cb(cn->civ, catn_frame_cb, cn);
 	else if(cn->ascii)
 		cat_ascii_set_frame_cb(cn->ascii, catn_frame_cb, cn);
-	else
+	else if(cn->ybin)
 		cat_ybin_set_frame_cb(cn->ybin, catn_frame_cb, cn);
+	else
+		cat_tentec_set_frame_cb(cn->tentec, catn_frame_cb, cn);
 	if(cn->civ)
 		info("%s %s native CAT: CI-V, rig type '%s', radio address %02X%s", cn->serial,
 		     radio_str(cn->radio), rtyp_get_name(rigtype), addr, addr ? "" : " (learn)");
@@ -934,6 +960,14 @@ static size_t catn_build_query(const struct cat_native *cn, int slot, uint8_t *b
 		return *answer ? YBIN_CMD_LEN : 0;
 	}
 
+	if(cn->tentec) {
+		q = slot == Q_FREQ ? "?A\r" : slot == Q_MODE ? "?M\r" : NULL;
+		if(!q)
+			return 0;
+		memcpy(buf, q, strlen(q));
+		return strlen(q);
+	}
+
 	if(cn->civ) {
 		size_t n = 0;
 		buf[n++] = 0xfe;
@@ -1003,7 +1037,7 @@ static int catn_query_needed(const struct cat_native *cn, int slot, uint64_t now
 
 	switch(slot) {
 	case Q_FREQ:
-		return freq || (mode && cn->decoder_protocol != CAT_NATIVE_PROTO_FLEX);
+		return freq || (mode && cn->decoder_protocol != CAT_NATIVE_PROTO_FLEX && !cn->tentec);
 	case Q_MODE:
 		return mode;
 	default:
@@ -1145,6 +1179,8 @@ static void catn_tick_cb(struct ev_loop *loop, struct ev_timer *w, int revents) 
 
 	if(cn->ybin)
 		cat_ybin_expire(cn->ybin, (uint64_t)(now * 1000.0));
+	if(cn->tentec)
+		cat_tentec_expire(cn->tentec, (uint64_t)(now * 1000.0));
 	catn_multi_update(cn);
 	catn_route_check(cn);
 	if(cn->own_active)

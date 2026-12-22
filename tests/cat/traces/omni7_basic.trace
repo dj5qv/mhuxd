@@ -1,0 +1,81 @@
+# Ten-Tec OMNI-VII, formats and examples from the Programmer's Reference Guide 1.009.
+@omni7
+0.000 H1 "?A\r"
+= pending=client busy=H1
+0.010 R  "A" 00 d6 c0 90 0d			# 14.074 MHz
+= rx=14074000 tx=14074000 vfo=A client=H1 pending=none replies=1
+0.100 H1 "?B\r"
+0.110 R  "B" 00 5b 2b d8 0d
+= rx=14074000 unsel=5975000
+
+# Modes of VFO A and B; no data mode: USB is voice
+0.200 H1 "?M\r"
+0.210 R  "M13\r"
+= mode=USB mode_unsel=CW data=0 keyer=VOICE
+0.300 H1 "?M\r"
+0.310 R  "M35\r"
+= mode=CW mode_unsel=CWR keyer=CW
+0.400 H1 "?M\r"
+0.410 R  "M60\r"
+= mode=RTTY mode_unsel=AM keyer=FSK
+0.500 H1 "?M\r"
+0.510 R  "M24\r"
+= mode=LSB mode_unsel=FM
+
+# Split: TX on VFO B
+0.600 H1 "?N\r"
+0.610 R  "N" 01 0d
+= split=1 tx=5975000
+0.700 H1 "*N" 00 0d
+= split=0 tx=14074000 pending=client
+1.000 H1 "?S\r"
+= replies=7
+
+# A frequency with CR bytes in it: 14.073869 MHz = 00 d6 c0 0d, 0d 0d would be out of range
+1.010 R  "S0944\r"
+1.100 H1 "?A\r"
+1.110 R  "A" 00 d6 c0 0d 0d
+= rx=14073869 dropped=0
+1.200 H1 "*A" 00 d6 0d 0d 0d
+= rx=14028045 busy=H1
+1.310 H1 "*A" 00 e4 e1 c0 0d
+= rx=15000000
+
+# Sets of frequency and mode (Hamlib sends both modes)
+1.500 H1 "*B" 00 5b 2b d8 0d "*M11\r"
+= unsel=5975000 mode=USB mode_unsel=USB
+# The set keeps the line for 100 ms
+1.590 H1 ""
+= busy=H1
+1.610 H1 ""
+= busy=none pending=none
+
+# Meter: 4 digits receiving, 2 bytes transmitting (reflected power 13 W = 0d)
+2.000 H1 "?S\r"
+2.010 R  "S" e4 0d 0d
+2.100 H1 "?F\r"
+2.110 R  "S0900\r"
+= client=H1 pending=none dropped=0 bad=0 unmatched=0
+
+# Error answer
+2.200 H1 "*Y\r"
+2.210 R  "ZY\r"
+= errors=1 client=H1 pending=none
+
+# "Where at": two CRs, then text
+2.300 H1 "XX\r"
+2.310 R  "\r\r RADIO START - RADIO \r"
+= client=H1 pending=none
+2.400 H1 "?V\r"
+2.410 R  "VER 1010-588 RADIO  \r"
+= client=H1 pending=none
+
+# The same while nothing was asked (switched on), remote pod key E and encoder
+3.000 R  "\r\r RADIO START - RADIO \r"
+3.100 R  "Q" 0d 0d "!" ff 0d
+= client=- unmatched=0 dropped=0
+
+# The quick list has ?B answered with A...
+4.000 H1 "?B\r"
+4.010 R  "A" 00 6b f0 d0 0d
+= rx=15000000 unsel=7074000

@@ -27,6 +27,7 @@
 #include "cat_ascii.h"
 #include "cat_civ.h"
 #include "cat_state.h"
+#include "cat_tentec.h"
 #include "cat_trace.h"
 #include "cat_ybin.h"
 
@@ -38,14 +39,16 @@ struct replay {
 	int verbose;
 	int failures;
 	int asserts;
-	// Decoder: CI-V, one of the ASCII dialects (ascii_cfg.dialect), or Yaesu binary.
-	enum { P_CIV, P_ASCII, P_YBIN } proto;
+	// Decoder: CI-V, one of the ASCII dialects (ascii_cfg.dialect), Yaesu binary, or
+	// Ten-Tec OMNI-VII.
+	enum { P_CIV, P_ASCII, P_YBIN, P_OMNI7 } proto;
 	struct cat_civ_cfg civ_cfg;
 	struct cat_ascii_cfg ascii_cfg;
 	struct cat_ybin_cfg ybin_cfg;
 	struct cat_civ *civ;
 	struct cat_ascii *ascii;
 	struct cat_ybin *ybin;
+	struct cat_tentec *tentec;
 	struct cat_state st;
 	uint64_t t_ms;
 	uint64_t day_ms;	// added to HH:MM:SS times after midnight
@@ -93,7 +96,7 @@ static void fail(struct replay *rp, const char *fmt, ...) {
 }
 
 static int have_decoder(const struct replay *rp) {
-	return rp->civ || rp->ascii || rp->ybin;
+	return rp->civ || rp->ascii || rp->ybin || rp->tentec;
 }
 
 static int ensure_decoder(struct replay *rp) {
@@ -107,6 +110,10 @@ static int ensure_decoder(struct replay *rp) {
 		rp->ybin = cat_ybin_create(&rp->ybin_cfg, &rp->st);
 		if(rp->ybin)
 			cat_ybin_set_frame_cb(rp->ybin, frame_cb, rp);
+	} else if(rp->proto == P_OMNI7) {
+		rp->tentec = cat_tentec_create(&rp->st);
+		if(rp->tentec)
+			cat_tentec_set_frame_cb(rp->tentec, frame_cb, rp);
 	} else {
 		rp->civ = cat_civ_create(&rp->civ_cfg, &rp->st);
 		if(rp->civ)
@@ -123,9 +130,11 @@ static void destroy_decoder(struct replay *rp) {
 	cat_civ_destroy(rp->civ);
 	cat_ascii_destroy(rp->ascii);
 	cat_ybin_destroy(rp->ybin);
+	cat_tentec_destroy(rp->tentec);
 	rp->civ = NULL;
 	rp->ascii = NULL;
 	rp->ybin = NULL;
+	rp->tentec = NULL;
 }
 
 static const struct cat_stats *decoder_stats(const struct replay *rp) {
@@ -133,6 +142,8 @@ static const struct cat_stats *decoder_stats(const struct replay *rp) {
 		return cat_ascii_get_stats(rp->ascii);
 	if(rp->ybin)
 		return cat_ybin_get_stats(rp->ybin);
+	if(rp->tentec)
+		return cat_tentec_get_stats(rp->tentec);
 	return cat_civ_get_stats(rp->civ);
 }
 
@@ -141,6 +152,8 @@ static int client_busy(const struct replay *rp, int client) {
 		return cat_ascii_client_busy(rp->ascii, client, rp->t_ms);
 	if(rp->ybin)
 		return cat_ybin_client_busy(rp->ybin, client, rp->t_ms);
+	if(rp->tentec)
+		return cat_tentec_client_busy(rp->tentec, client, rp->t_ms);
 	return cat_civ_client_busy(rp->civ, client, rp->t_ms);
 }
 
@@ -149,6 +162,8 @@ static unsigned pending(const struct replay *rp) {
 		return cat_ascii_pending(rp->ascii, rp->t_ms);
 	if(rp->ybin)
 		return cat_ybin_pending(rp->ybin, rp->t_ms);
+	if(rp->tentec)
+		return cat_tentec_pending(rp->tentec, rp->t_ms);
 	return cat_civ_pending(rp->civ, rp->t_ms);
 }
 
@@ -309,6 +324,8 @@ static void data_line(struct replay *rp, char *line) {
 		cat_ascii_feed(rp->ascii, dir, client, buf, len, rp->t_ms);
 	else if(rp->ybin)
 		cat_ybin_feed(rp->ybin, dir, client, buf, len, rp->t_ms);
+	else if(rp->tentec)
+		cat_tentec_feed(rp->tentec, dir, client, buf, len, rp->t_ms);
 	else
 		cat_civ_feed(rp->civ, dir, client, buf, len, rp->t_ms);
 }
@@ -320,7 +337,7 @@ static void config_line(struct replay *rp, char *line) {
 
 	tok = strsep(&p, " \t");
 	dialect = cat_ascii_dialect_from_str(tok);
-	if(strcmp(tok, "civ") && strcmp(tok, "ybin") && dialect < 0) {
+	if(strcmp(tok, "civ") && strcmp(tok, "ybin") && strcmp(tok, "omni7") && dialect < 0) {
 		fail(rp, "unknown protocol '%s'", tok);
 		return;
 	}
@@ -332,7 +349,8 @@ static void config_line(struct replay *rp, char *line) {
 	memset(&rp->civ_cfg, 0, sizeof(rp->civ_cfg));
 	memset(&rp->ascii_cfg, 0, sizeof(rp->ascii_cfg));
 	memset(&rp->ybin_cfg, 0, sizeof(rp->ybin_cfg));
-	rp->proto = dialect >= 0 ? P_ASCII : !strcmp(tok, "ybin") ? P_YBIN : P_CIV;
+	rp->proto = dialect >= 0 ? P_ASCII : !strcmp(tok, "ybin") ? P_YBIN :
+		    !strcmp(tok, "omni7") ? P_OMNI7 : P_CIV;
 	rp->ascii_cfg.dialect = dialect >= 0 ? dialect : 0;
 	rp->ybin_cfg.model = CAT_YBIN_MODEL_NUM;
 
@@ -360,6 +378,8 @@ static void config_line(struct replay *rp, char *line) {
 			cat_trace_ascii_config(buf, sizeof(buf), &rp->ascii_cfg);
 		else if(rp->proto == P_YBIN)
 			cat_trace_ybin_config(buf, sizeof(buf), &rp->ybin_cfg);
+		else if(rp->proto == P_OMNI7)
+			snprintf(buf, sizeof(buf), "@omni7");
 		else
 			cat_trace_civ_config(buf, sizeof(buf), &rp->civ_cfg);
 		printf("%s\n", buf);

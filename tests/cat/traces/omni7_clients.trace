@@ -1,0 +1,62 @@
+# Own queries, two clients, lost bytes.
+@omni7
+0.000 M  "?A\r"
+= pending=own
+0.010 R  "A" 00 d6 c0 90 0d
+= rx=14074000 own=1 client=M pending=none
+0.100 M  "?M\r"
+0.110 R  "M11\r"
+= mode=USB own=2 client=M
+
+# In the order of the commands
+1.000 H1 "?A\r"
+1.001 H2 "?A\r"
+1.002 H2 "?M\r"
+1.010 R  "A" 00 d6 c0 90 0d
+= client=H1 busy=H2
+1.020 R  "A" 00 d6 c0 90 0d "M11\r"
+= client=H2 busy=none
+
+# Not answered: given up after 1 s. A late answer is still decoded.
+2.000 H1 "?A\r"
+2.900 H1 ""
+= busy=H1
+3.100 H1 ""
+= busy=none
+3.200 R  "A" 00 6b f0 d0 0d
+= rx=7074000 client=- unmatched=1
+
+# A byte lost in an answer: noticed with the next frame, which is kept
+4.000 H1 "?A\r?M\r"
+4.010 R  "A" d6 c0 90 0d "M33\r"
+= dropped=1 rx=7074000 mode=CW client=H1
+
+# The same with nothing following: over after a gap of 100 ms
+5.000 H1 "?A\r"
+5.010 R  "A" d6 c0 90 0d
+5.200 H1 "?A\r"
+5.210 R  "A" 00 d6 c0 90 0d
+= dropped=2 rx=14074000
+
+# The CR lost: the rest up to the next CR belongs to the broken frame
+6.000 H1 "?M\r"
+6.010 R  "M11" "G2\r"
+= dropped=3 mode=CW
+6.100 R  "M22\r"
+= mode=LSB
+
+# Values out of range, unknown mode
+7.000 H1 "?A\r"
+7.010 R  "A" 7f d6 c0 90 0d
+= rx=14074000 bad=1
+7.100 H1 "?M\r"
+7.110 R  "M19\r"
+= mode=LSB bad=2
+
+# A client's command that stops short
+8.000 H2 "*A" 00
+= busy=H2
+8.400 H2 "?A\r"
+= dropped=4 busy=H2
+8.410 R  "A" 00 6b f0 d0 0d
+= rx=7074000 client=H2
